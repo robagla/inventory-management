@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Architecture — Factory Inventory Management</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      line-height: 1.6;
+      padding: 2rem;
+    }
+
+    h1 { font-size: 1.75rem; font-weight: 700; color: #f8fafc; }
+    h2 { font-size: 1.1rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 1rem; }
+    h3 { font-size: 1rem; font-weight: 600; color: #f1f5f9; margin-bottom: .5rem; }
+
+    .page-header {
+      max-width: 1100px;
+      margin: 0 auto 2.5rem;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 1.5rem;
+    }
+    .page-header p { color: #94a3b8; margin-top: .4rem; font-size: .95rem; }
+
+    .grid { display: grid; gap: 1.5rem; max-width: 1100px; margin: 0 auto; }
+    .grid-2 { grid-template-columns: repeat(2, 1fr); }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: .75rem;
+      padding: 1.5rem;
+    }
+
+    /* ── Tech Stack badges ── */
+    .badge-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: .35rem;
+      padding: .25rem .75rem;
+      border-radius: 9999px;
+      font-size: .8rem; font-weight: 500;
+    }
+    .badge-blue   { background: #1e3a5f; color: #60a5fa; border: 1px solid #2563eb44; }
+    .badge-green  { background: #14532d; color: #4ade80; border: 1px solid #16a34a44; }
+    .badge-yellow { background: #451a03; color: #fb923c; border: 1px solid #ea580c44; }
+    .badge-purple { background: #2e1065; color: #c084fc; border: 1px solid #9333ea44; }
+    .badge-gray   { background: #1e293b; color: #94a3b8; border: 1px solid #475569; }
+
+    /* ── Data flow diagram ── */
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      margin-top: .75rem;
+      overflow-x: auto;
+    }
+    .flow-box {
+      flex: 1;
+      min-width: 130px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: .5rem;
+      padding: .9rem 1rem;
+      text-align: center;
+    }
+    .flow-box .label { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #64748b; }
+    .flow-box .value { font-size: .85rem; color: #e2e8f0; margin-top: .2rem; }
+    .flow-arrow {
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 .5rem; color: #475569; font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    /* ── API endpoint table ── */
+    table { width: 100%; border-collapse: collapse; margin-top: .75rem; font-size: .85rem; }
+    th { text-align: left; padding: .5rem .75rem; color: #64748b; font-weight: 500; border-bottom: 1px solid #334155; }
+    td { padding: .5rem .75rem; border-bottom: 1px solid #1e293b; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .method { font-family: monospace; font-size: .75rem; font-weight: 700; padding: .15rem .45rem; border-radius: .3rem; background: #0f172a; color: #4ade80; }
+    .path   { font-family: monospace; color: #93c5fd; }
+
+    /* ── Views grid ── */
+    .view-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: .5rem;
+      padding: .9rem 1rem;
+    }
+    .view-card h4 { font-size: .9rem; font-weight: 600; color: #f1f5f9; }
+    .view-card p  { font-size: .8rem; color: #64748b; margin-top: .25rem; }
+    .view-card .filters { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }
+    .filter-chip {
+      font-size: .7rem; padding: .1rem .45rem; border-radius: 9999px;
+      background: #1e293b; color: #94a3b8; border: 1px solid #334155;
+    }
+    .filter-chip.active { background: #1e3a5f; color: #60a5fa; border-color: #2563eb44; }
+
+    /* ── Filter system ── */
+    .filter-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin-top: .75rem; }
+    .filter-item {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: .5rem;
+      padding: .75rem 1rem;
+    }
+    .filter-item .name { font-size: .8rem; font-weight: 600; color: #f1f5f9; }
+    .filter-item .param { font-family: monospace; font-size: .75rem; color: #60a5fa; margin-top: .15rem; }
+    .filter-item .values { font-size: .75rem; color: #64748b; margin-top: .3rem; }
+
+    /* ── Pydantic models ── */
+    .model-block {
+      font-family: monospace;
+      font-size: .78rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: .5rem;
+      padding: 1rem;
+      margin-top: .75rem;
+      line-height: 1.7;
+    }
+    .model-name { color: #f472b6; font-weight: 700; }
+    .field-name { color: #93c5fd; }
+    .field-type { color: #4ade80; }
+    .field-opt  { color: #94a3b8; }
+
+    /* ── Section spacing ── */
+    section { max-width: 1100px; margin: 0 auto 2rem; }
+    section > h2 { margin-bottom: 1rem; }
+
+    /* ── Responsive ── */
+    @media (max-width: 800px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .filter-row { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="page-header">
+    <h1>Factory Inventory Management — System Architecture</h1>
+    <p>Full-stack architecture overview · Vue 3 frontend · Python FastAPI backend · In-memory JSON data</p>
+  </div>
+
+  <!-- ── TECH STACK ── -->
+  <section>
+    <h2>Tech Stack</h2>
+    <div class="grid grid-3">
+
+      <div class="card">
+        <h3>Frontend</h3>
+        <div class="badge-row">
+          <span class="badge badge-green">Vue 3</span>
+          <span class="badge badge-green">Composition API</span>
+          <span class="badge badge-blue">Vite</span>
+          <span class="badge badge-blue">Vue Router</span>
+          <span class="badge badge-gray">Axios</span>
+          <span class="badge badge-gray">Custom SVG Charts</span>
+        </div>
+        <p style="margin-top:.85rem; font-size:.82rem; color:#64748b;">Port 3000 &mdash; 7 views, 9 components, 3 composables</p>
+      </div>
+
+      <div class="card">
+        <h3>Backend</h3>
+        <div class="badge-row">
+          <span class="badge badge-yellow">Python 3.9+</span>
+          <span class="badge badge-yellow">FastAPI</span>
+          <span class="badge badge-yellow">Uvicorn</span>
+          <span class="badge badge-purple">Pydantic v2</span>
+          <span class="badge badge-gray">CORS Middleware</span>
+        </div>
+        <p style="margin-top:.85rem; font-size:.82rem; color:#64748b;">Port 8001 &mdash; 14 endpoints, automatic OpenAPI docs</p>
+      </div>
+
+      <div class="card">
+        <h3>Data Layer</h3>
+        <div class="badge-row">
+          <span class="badge badge-gray">JSON files</span>
+          <span class="badge badge-gray">In-memory</span>
+          <span class="badge badge-gray">No database</span>
+        </div>
+        <p style="margin-top:.85rem; font-size:.82rem; color:#64748b;">7 JSON files loaded at startup into module-level lists. Data resets on server restart.</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── DATA FLOW ── -->
+  <section>
+    <h2>Data Flow</h2>
+    <div class="card">
+      <div class="flow">
+        <div class="flow-box">
+          <div class="label">JSON Files</div>
+          <div class="value">server/data/*.json</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Loader</div>
+          <div class="value">mock_data.py startup</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">In-Memory Lists</div>
+          <div class="value">inventory_items, orders, …</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Filter Logic</div>
+          <div class="value">apply_filters() filter_by_month()</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Pydantic</div>
+          <div class="value">Validation &amp; serialisation</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">JSON Response</div>
+          <div class="value">HTTP 200 + typed body</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">api.js (Axios)</div>
+          <div class="value">Builds query params</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Vue Refs</div>
+          <div class="value">allOrders, inventoryItems</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Computed</div>
+          <div class="value">Derived / formatted data</div>
+        </div>
+        <div class="flow-arrow">&#8594;</div>
+        <div class="flow-box">
+          <div class="label">Template</div>
+          <div class="value">v-for with unique keys</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── FILTER SYSTEM ── -->
+  <section>
+    <h2>4-Filter System</h2>
+    <div class="card">
+      <p style="font-size:.85rem; color:#64748b; margin-bottom:.5rem;">
+        All filters are managed by <code style="color:#93c5fd">useFilters.js</code> composable and passed as query params to every applicable endpoint.
+        Filters use AND logic — each active filter narrows results further.
+      </p>
+      <div class="filter-row">
+        <div class="filter-item">
+          <div class="name">Time Period</div>
+          <div class="param">?month=</div>
+          <div class="values">all, 2025-01 &rarr; 2025-12, Q1-2025 &rarr; Q4-2025</div>
+        </div>
+        <div class="filter-item">
+          <div class="name">Warehouse</div>
+          <div class="param">?warehouse=</div>
+          <div class="values">all, San Francisco, London, Tokyo</div>
+        </div>
+        <div class="filter-item">
+          <div class="name">Category</div>
+          <div class="param">?category=</div>
+          <div class="values">all, Circuit Boards, Sensors, Actuators, Controllers, Power Supplies</div>
+        </div>
+        <div class="filter-item">
+          <div class="name">Order Status</div>
+          <div class="param">?status=</div>
+          <div class="values">all, Delivered, Shipped, Processing, Backordered</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── API ENDPOINTS ── -->
+  <section>
+    <h2>API Endpoints</h2>
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Filters</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/inventory</span></td>
+            <td>warehouse, category</td>
+            <td>All inventory items with stock status</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/inventory/{id}</span></td>
+            <td>—</td>
+            <td>Single inventory item by ID</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/orders</span></td>
+            <td>warehouse, category, status, month</td>
+            <td>All orders with line items</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/orders/{id}</span></td>
+            <td>—</td>
+            <td>Single order by ID</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/dashboard/summary</span></td>
+            <td>warehouse, category, status, month</td>
+            <td>KPI aggregates: inventory value, pending orders, etc.</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/demand</span></td>
+            <td>—</td>
+            <td>Demand forecasts grouped by trend</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/backlog</span></td>
+            <td>—</td>
+            <td>Inventory shortages with purchase order flag</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/spending/summary</span></td>
+            <td>—</td>
+            <td>Total revenue, costs, net profit, avg order value</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/spending/monthly</span></td>
+            <td>—</td>
+            <td>Monthly cost breakdown by type</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/spending/categories</span></td>
+            <td>—</td>
+            <td>Cost breakdown by category</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/spending/transactions</span></td>
+            <td>—</td>
+            <td>Recent transaction list</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/reports/quarterly</span></td>
+            <td>—</td>
+            <td>Quarterly orders, revenue, and fulfillment rate</td>
+          </tr>
+          <tr>
+            <td><span class="method">GET</span></td>
+            <td><span class="path">/api/reports/monthly-trends</span></td>
+            <td>—</td>
+            <td>Monthly order count and revenue trends</td>
+          </tr>
+          <tr>
+            <td><span class="method">POST</span></td>
+            <td><span class="path">/api/purchase-orders</span></td>
+            <td>—</td>
+            <td>Create a purchase order for a backlog item</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ── VIEWS ── -->
+  <section>
+    <h2>Frontend Views</h2>
+    <div class="grid grid-3" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));">
+
+      <div class="view-card">
+        <h4>Dashboard</h4>
+        <p>KPI cards, order health, inventory status charts, revenue vs goals</p>
+        <div class="filters">
+          <span class="filter-chip active">Period</span>
+          <span class="filter-chip active">Warehouse</span>
+          <span class="filter-chip active">Category</span>
+          <span class="filter-chip active">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Inventory</h4>
+        <p>Stock levels table, reorder points, unit cost, total value, location, status badges</p>
+        <div class="filters">
+          <span class="filter-chip">Period</span>
+          <span class="filter-chip active">Warehouse</span>
+          <span class="filter-chip active">Category</span>
+          <span class="filter-chip">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Orders</h4>
+        <p>Order tracking table, expandable line items, status distribution stat cards</p>
+        <div class="filters">
+          <span class="filter-chip active">Period</span>
+          <span class="filter-chip active">Warehouse</span>
+          <span class="filter-chip active">Category</span>
+          <span class="filter-chip active">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Demand</h4>
+        <p>Forecasts grouped by trend (increasing / stable / decreasing), change percentages</p>
+        <div class="filters">
+          <span class="filter-chip">Period</span>
+          <span class="filter-chip">Warehouse</span>
+          <span class="filter-chip">Category</span>
+          <span class="filter-chip">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Spending</h4>
+        <p>Revenue vs costs bar chart, monthly cost flow by type, transaction list</p>
+        <div class="filters">
+          <span class="filter-chip">Period</span>
+          <span class="filter-chip">Warehouse</span>
+          <span class="filter-chip">Category</span>
+          <span class="filter-chip">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Reports</h4>
+        <p>Quarterly performance table, monthly revenue trend, month-over-month growth</p>
+        <div class="filters">
+          <span class="filter-chip">Period</span>
+          <span class="filter-chip">Warehouse</span>
+          <span class="filter-chip">Category</span>
+          <span class="filter-chip">Status</span>
+        </div>
+      </div>
+
+      <div class="view-card">
+        <h4>Backlog</h4>
+        <p>Shortage tracking by priority, days delayed, purchase order creation &amp; linking</p>
+        <div class="filters">
+          <span class="filter-chip">Period</span>
+          <span class="filter-chip">Warehouse</span>
+          <span class="filter-chip">Category</span>
+          <span class="filter-chip">Status</span>
+        </div>
+      </div>
+
+    </div>
+    <p style="font-size:.75rem; color:#475569; margin-top:.75rem;">
+      Highlighted chips = filter is active for that view. Unhighlighted = filter has no effect.
+    </p>
+  </section>
+
+  <!-- ── KEY MODELS ── -->
+  <section>
+    <h2>Key Pydantic Models</h2>
+    <div class="grid grid-2">
+
+      <div class="card">
+        <h3>InventoryItem</h3>
+        <div class="model-block">
+<span class="model-name">class InventoryItem</span>(BaseModel):<br>
+&nbsp;&nbsp;<span class="field-name">id</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">sku</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">name</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">category</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">warehouse</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">quantity_on_hand</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">reorder_point</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">unit_cost</span>: <span class="field-type">float</span><br>
+&nbsp;&nbsp;<span class="field-name">location</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">last_updated</span>: <span class="field-type">str</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Order</h3>
+        <div class="model-block">
+<span class="model-name">class Order</span>(BaseModel):<br>
+&nbsp;&nbsp;<span class="field-name">id</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">order_number</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">customer</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">items</span>: <span class="field-type">List[dict]</span><br>
+&nbsp;&nbsp;<span class="field-name">status</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">order_date</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">expected_delivery</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">total_value</span>: <span class="field-type">float</span><br>
+&nbsp;&nbsp;<span class="field-name">actual_delivery</span>: <span class="field-opt">Optional[str]</span><br>
+&nbsp;&nbsp;<span class="field-name">warehouse</span>: <span class="field-opt">Optional[str]</span><br>
+&nbsp;&nbsp;<span class="field-name">category</span>: <span class="field-opt">Optional[str]</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>BacklogItem</h3>
+        <div class="model-block">
+<span class="model-name">class BacklogItem</span>(BaseModel):<br>
+&nbsp;&nbsp;<span class="field-name">id</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">order_id</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">item_sku</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">item_name</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">quantity_needed</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">quantity_available</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">days_delayed</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">priority</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">has_purchase_order</span>: <span class="field-opt">Optional[bool]</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>DemandForecast</h3>
+        <div class="model-block">
+<span class="model-name">class DemandForecast</span>(BaseModel):<br>
+&nbsp;&nbsp;<span class="field-name">id</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">item_sku</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">item_name</span>: <span class="field-type">str</span><br>
+&nbsp;&nbsp;<span class="field-name">current_demand</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">forecasted_demand</span>: <span class="field-type">int</span><br>
+&nbsp;&nbsp;<span class="field-name">trend</span>: <span class="field-type">str</span>  <span class="field-opt"># increasing | stable | decreasing</span><br>
+&nbsp;&nbsp;<span class="field-name">period</span>: <span class="field-type">str</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── COMPOSABLES ── -->
+  <section>
+    <h2>Frontend Composables</h2>
+    <div class="grid grid-3">
+
+      <div class="card">
+        <h3>useFilters.js</h3>
+        <p style="font-size:.82rem; color:#64748b; margin-bottom:.6rem;">Global filter state shared across all views</p>
+        <div class="badge-row">
+          <span class="badge badge-blue">selectedPeriod</span>
+          <span class="badge badge-blue">selectedLocation</span>
+          <span class="badge badge-blue">selectedCategory</span>
+          <span class="badge badge-blue">selectedStatus</span>
+          <span class="badge badge-gray">getCurrentFilters()</span>
+          <span class="badge badge-gray">resetFilters()</span>
+          <span class="badge badge-gray">hasActiveFilters</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>useI18n.js</h3>
+        <p style="font-size:.82rem; color:#64748b; margin-bottom:.6rem;">English / Japanese bilingual support</p>
+        <div class="badge-row">
+          <span class="badge badge-purple">t(key)</span>
+          <span class="badge badge-purple">locale ref</span>
+          <span class="badge badge-purple">currencySymbol</span>
+          <span class="badge badge-gray">EN / JP toggle</span>
+          <span class="badge badge-gray">$ / ¥ currency</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>useAuth.js</h3>
+        <p style="font-size:.82rem; color:#64748b; margin-bottom:.6rem;">Mock user authentication &amp; task management</p>
+        <div class="badge-row">
+          <span class="badge badge-green">currentUser</span>
+          <span class="badge badge-green">tasks[]</span>
+          <span class="badge badge-gray">Profile info</span>
+          <span class="badge badge-gray">Mock only</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── DATA FILES ── -->
+  <section>
+    <h2>Data Files</h2>
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Loaded into</th>
+            <th>Contents</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="path">data/inventory.json</span></td>
+            <td>inventory_items</td>
+            <td>SKUs, quantities, costs, warehouse locations across 3 warehouses / 5 categories</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/orders.json</span></td>
+            <td>orders</td>
+            <td>Customer orders Jan–Sep 2025 with line items and status</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/demand_forecasts.json</span></td>
+            <td>demand_forecasts</td>
+            <td>Forecasted vs current demand with trend classification</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/backlog_items.json</span></td>
+            <td>backlog_items</td>
+            <td>Inventory shortages with priority and delay information</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/spending.json</span></td>
+            <td>spending_summary, monthly_spending, category_spending</td>
+            <td>12 months of procurement, operational, labor, overhead costs</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/transactions.json</span></td>
+            <td>recent_transactions</td>
+            <td>Individual financial transactions for the spending view</td>
+          </tr>
+          <tr>
+            <td><span class="path">data/purchase_orders.json</span></td>
+            <td>purchase_orders</td>
+            <td>Supplier purchase orders linked to backlog items</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</body>
+</html>

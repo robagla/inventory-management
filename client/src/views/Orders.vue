@@ -27,6 +27,42 @@
         </div>
       </div>
 
+      <!-- Submitted Restocking Orders section — only shown when orders exist -->
+      <div v-if="restockingOrders.length > 0" class="restocking-section">
+        <div class="section-header">
+          <h3>Submitted Restocking Orders</h3>
+          <span class="badge info">{{ restockingOrders.length }} order{{ restockingOrders.length !== 1 ? 's' : '' }}</span>
+        </div>
+        <div class="card">
+          <div class="table-container">
+            <table class="restocking-table">
+              <thead>
+                <tr>
+                  <th>Order #</th>
+                  <th>Items</th>
+                  <th>Total Cost</th>
+                  <th>Submitted</th>
+                  <th>Est. Delivery</th>
+                  <th>Lead Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="order in restockingOrders" :key="order.id">
+                  <td><strong>{{ order.order_number }}</strong></td>
+                  <td>{{ order.items.length }} item{{ order.items.length !== 1 ? 's' : '' }}</td>
+                  <td><strong>{{ currencySymbol }}{{ order.total_cost.toLocaleString() }}</strong></td>
+                  <td>{{ formatDate(order.created_date) }}</td>
+                  <td>{{ formatDate(order.expected_delivery) }}</td>
+                  <td>{{ order.lead_time_days }} days</td>
+                  <td><span class="badge warning">{{ order.status }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">{{ t('orders.allOrders') }} ({{ orders.length }})</h3>
@@ -95,6 +131,7 @@ export default {
     const loading = ref(true)
     const error = ref(null)
     const orders = ref([])
+    const restockingOrders = ref([])
 
     // Use shared filters
     const {
@@ -153,13 +190,25 @@ export default {
       })
     }
 
-    onMounted(loadOrders)
+    const loadRestockingOrders = async () => {
+      try {
+        restockingOrders.value = await api.getRestockingOrders()
+      } catch (err) {
+        console.error('Failed to load restocking orders:', err)
+      }
+    }
+
+    onMounted(() => {
+      loadOrders()
+      loadRestockingOrders()
+    })
 
     return {
       t,
       loading,
       error,
       orders,
+      restockingOrders,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,
@@ -275,5 +324,28 @@ export default {
 .item-meta {
   font-size: 0.813rem;
   color: #64748b;
+}
+
+.restocking-section {
+  margin-bottom: 1.5rem;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.section-header h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+}
+
+.restocking-table {
+  table-layout: auto;
+  width: 100%;
 }
 </style>
